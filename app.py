@@ -78,7 +78,8 @@ st.markdown(
 @st.cache_resource
 def load_age_gender_model():
     try:
-        model_path = r"C:\Learning\age_gender_code\Age_Sex_Detection.h5"
+        BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+        model_path = os.path.join(BASE_DIR, "Age_Sex_Detection.h5")
         model = legacy_h5_format.load_model_from_hdf5(
             model_path, custom_objects={"mae": "mae"}
         )
@@ -87,7 +88,74 @@ def load_age_gender_model():
         st.error(f"Error loading model: {e}")
         return None
 
+# Load Haar Cascade face detector
+CASCADE_PATH = os.path.join(
+    os.path.dirname(os.path.abspath(__file__)),
+    "haarcascade_frontalface_default.xml"
+)
+face_detector = cv2.CascadeClassifier(CASCADE_PATH)
 
+if face_detector.empty():
+    st.error("Error loading face detection model.")
+# Function to detect multiple faces
+
+# Function to detect multiple faces
+def detect_faces(image):
+    image_array = np.array(image.convert("RGB"))
+
+    gray_image = cv2.cvtColor(
+        image_array,
+        cv2.COLOR_RGB2GRAY
+    )
+
+    faces = face_detector.detectMultiScale(
+        gray_image,
+        scaleFactor=1.1,
+        minNeighbors=6,
+        minSize=(60, 60)
+    )
+
+    # Filter small false detections
+    min_face_size = int(min(gray_image.shape) * 0.06)
+
+    filtered_faces = []
+
+    for (x, y, w, h) in faces:
+        if w >= min_face_size and h >= min_face_size:
+            filtered_faces.append((x, y, w, h))
+
+    return remove_duplicate_faces(filtered_faces)
+
+
+# Remove duplicate overlapping face detections
+def remove_duplicate_faces(faces):
+    faces = sorted(faces, key=lambda face: face[2] * face[3])
+
+    filtered_faces = []
+
+    for face in faces:
+        x1, y1, w1, h1 = face
+        duplicate = False
+
+        for kept_face in filtered_faces:
+            x2, y2, w2, h2 = kept_face
+
+            overlap_x = max(0, min(x1 + w1, x2 + w2) - max(x1, x2))
+            overlap_y = max(0, min(y1 + h1, y2 + h2) - max(y1, y2))
+
+            intersection = overlap_x * overlap_y
+            smaller_area = min(w1 * h1, w2 * h2)
+
+            if smaller_area > 0 and intersection / smaller_area > 0.3:
+                duplicate = True
+                break
+
+        if not duplicate:
+            filtered_faces.append(face)
+
+    return np.array(filtered_faces)
+
+    
 # Function to preprocess the image
 def preprocess_image(uploaded_image):
     # Convert to RGB if needed
@@ -103,17 +171,28 @@ def preprocess_image(uploaded_image):
     # Expand dimensions for model input
     return np.expand_dims(image_array, axis=0)
 
+# Function to preprocess an individual face
+def preprocess_face(image, x, y, w, h):
+    image_array = np.array(image.convert("RGB"))
+
+    # Crop the detected face
+    face = image_array[y:y+h, x:x+w]
+
+    # Convert cropped face into PIL image
+    face_image = Image.fromarray(face)
+
+    # Resize and normalize using existing preprocessing
+    return preprocess_image(face_image)
 
 # Function to make prediction
+
 def predict_age_gender(model, image_array):
     try:
         predictions = model.predict(image_array)
-
+        print("Raw model predictions:", predictions)
         # Get age prediction (assuming age is second output)
-        predicted_age = int(np.round(predictions[1][0]))
-
-        # Get gender prediction (assuming gender is first output)
-        gender_prob = predictions[0][0]
+        predicted_age = int(np.round(predictions[1][0][0]))
+        gender_prob = float(predictions[0][0][0])
         predicted_gender = "Female" if gender_prob > 0.5 else "Male"
         gender_confidence = (
             gender_prob if predicted_gender == "Female" else 1 - gender_prob
@@ -154,69 +233,91 @@ def main():
         accept_multiple_files=True,
     )
 
-    # Process button
-    if uploaded_files and st.button("Detect Age & Gender"):
-        with st.spinner("Analyzing images..."):
-            # Process each image
-            for i, uploaded_file in enumerate(uploaded_files):
-                # Create a container for each image and its results
-                with st.container():
-                    st.markdown(
-                        f'<div class="image-container">', unsafe_allow_html=True
-                    )
 
-                    # Display image number
-                    st.markdown(f"<h3>Image {i+1}</h3>", unsafe_allow_html=True)
+# Process button
+    if st.button("Detect Age & Gender", key="detect_age_gender"):
 
-                    # Create two columns for image and results
-                    col1, col2 = st.columns([1, 1])
-
-                    # Display uploaded image
-                    image = Image.open(uploaded_file)
-                    col1.image(
-                        image,
-                        caption=f"Image {i+1}: {uploaded_file.name}",
-                        use_column_width=True,
-                    )
-
-                    # Process image
-                    processed_image = preprocess_image(image)
-                    age, gender, confidence = predict_age_gender(model, processed_image)
-
-                    if age is not None and gender is not None:
-                        # Display results with nice formatting
-                        col2.markdown(
-                            '<div class="sub-header">Results:</div>',
-                            unsafe_allow_html=True,
+        if uploaded_files:
+            with st.spinner("Analyzing images..."):
+                # Process each image
+                for i, uploaded_file in enumerate(uploaded_files):
+                    with st.container():
+                        st.markdown(
+                            '<div class="image-container">',
+                            unsafe_allow_html=True
                         )
 
-                        # Age result
-                        col2.markdown(
-                            f'<div class="result-text" style="background-color: rgba(37, 99, 235, 0.1);">Age: {age}</div>',
-                            unsafe_allow_html=True,
+                        st.markdown(
+                            f"<h3>Image {i+1}</h3>",
+                            unsafe_allow_html=True
                         )
 
-                        # Gender result with confidence
-                        gender_color = "#9F7AEA" if gender == "Female" else "#4F46E5"
-                        col2.markdown(
-                            f'<div class="result-text" style="background-color: rgba({", ".join(map(str, hex_to_rgb(gender_color)))}, 0.1);">'
-                            f"Gender: {gender}<br>"
-                            f"<small>Confidence: {confidence:.2%}</small>"
-                            f"</div>",
-                            unsafe_allow_html=True,
+                        col1, col2 = st.columns([1, 1])
+
+                        image = Image.open(uploaded_file)
+                        col1.image(
+                            image,
+                            caption=f"Image {i+1}: {uploaded_file.name}",
+                            use_column_width=True,
                         )
-                    else:
-                        col2.error("Failed to process this image")
+                        faces = detect_faces(image)
+                        
+                        face_results = []
 
-                    st.markdown("</div>", unsafe_allow_html=True)
+                        for index, (x, y, w, h) in enumerate(faces):
+                            face_input = preprocess_face(image, x, y, w, h)
 
-                    # Add a separator between images
-                    if i < len(uploaded_files) - 1:
-                        st.markdown("<hr>", unsafe_allow_html=True)
+                            age, gender, confidence = predict_age_gender(model, face_input)
 
-    # Show message if no files uploaded
-    elif st.button("Detect Age & Gender"):
-        st.info("Please upload one or more images first.")
+                            face_results.append({
+                                "face": index + 1,
+                                "age": age,
+                                "gender": gender,
+                                "confidence": confidence,
+                                "coordinates": (x, y, w, h)
+                            })
+                        print("Number of faces detected:", len(faces))
+                        print("Face coordinates:", faces)
+                        image_array = np.array(image.convert("RGB"))
+
+                        for result in face_results:
+                            x, y, w, h = result["coordinates"]
+                            age = result["age"]
+                            gender = result["gender"]
+
+
+                            # Draw rectangle around the face
+                            cv2.rectangle(
+                                image_array,
+                                (x, y),
+                                (x + w, y + h),
+                                (255, 0, 0),
+                                5
+                            )
+
+                            # Display age, gender and senior status
+                            label = f"{gender}, Age: {age}"
+
+                            cv2.putText(
+                                image_array,
+                                label,
+                                (x, y - 10),
+                                cv2.FONT_HERSHEY_SIMPLEX,
+                                0.5,
+                                (0, 255, 0),
+                                2
+                            )
+
+                        st.image(image_array, caption="Age and Gender Detection", use_column_width=True)
+
+                        st.markdown("</div>", unsafe_allow_html=True)
+
+                        if i < len(uploaded_files) - 1:
+                            st.markdown("<hr>", unsafe_allow_html=True)
+
+        else:
+            st.info("Please upload one or more images first.")
+
 
     # Footer
     st.markdown(
