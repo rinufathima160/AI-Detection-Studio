@@ -22,3 +22,4 @@ Thumbs.db
 # Local backup files
 app_backup.py
 Age_Sex_Detection_backup.h5
+senior_citizen_visits.csv

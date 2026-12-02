@@ -122,7 +122,7 @@ def show_age_gender():
                     st.image(
                         image,
                         caption=uploaded_file.name,
-                        use_column_width=True
+                        width="stretch"
                     )
 
                 faces = detect_faces(image)
@@ -168,7 +168,7 @@ def show_age_gender():
                     st.image(
                         image_array,
                         caption="Detection Result",
-                        use_column_width=True
+                        width="stretch"
                     )
 
         else:

@@ -258,7 +258,7 @@ def main():
                         col1.image(
                             image,
                             caption=f"Image {i+1}: {uploaded_file.name}",
-                            use_column_width=True,
+                            width="stretch",
                         )
                         faces = detect_faces(image)
                         
@@ -308,7 +308,7 @@ def main():
                                 2
                             )
 
-                        st.image(image_array, caption="Age and Gender Detection", use_column_width=True)
+                        st.image(image_array, caption="Age and Gender Detection", width="stretch")
 
                         st.markdown("</div>", unsafe_allow_html=True)
 

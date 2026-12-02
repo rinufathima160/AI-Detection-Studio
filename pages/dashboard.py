@@ -10,6 +10,7 @@ st.set_page_config(
 # ---------------- MODULE DATA ----------------
 
 modules = {
+    "Home": "Welcome to AI Detection Studio. Select a machine learning module to get started.",
     "Age & Gender Detection": "Estimate age and gender from facial images.",
     "Long Hair Identification": "Identify long and short hair categories.",
     "Senior Citizen Detection": "Detect multiple people and identify senior citizens.",
@@ -18,7 +19,6 @@ modules = {
     "Car Colour Detection": "Detect vehicles and identify car colours.",
     "Nationality Detection": "Explore nationality-related user-provided information."
 }
-
 if "selected_module" not in st.session_state:
     st.session_state.selected_module = "Home"
 
@@ -430,6 +430,9 @@ else:
         from age_gender import show_age_gender
 
         show_age_gender()
+    elif selected_module == "Senior Citizen Detection":
+        from senior_citizen import show_senior_citizen
+        show_senior_citizen()
 
     else:
 
